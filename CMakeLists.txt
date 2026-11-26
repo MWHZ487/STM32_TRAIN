@@ -1,0 +1,103 @@
+cmake_minimum_required(VERSION 4.3)
+project(STM32_TRAIN C)
+
+set(CMAKE_C_STANDARD 11)
+
+include_directories(02_blink_hal/Core/Inc)
+include_directories(03_pwm_led/Core/Inc)
+include_directories(04_pwm_motor/Core/Inc)
+include_directories(05_gpio_out/Core/Inc)
+include_directories(06_gpio_in/Core/Inc)
+include_directories(07_gpio_exti/Core/Inc)
+include_directories(08.2_OLED/Core/Inc)
+include_directories(08_OLED/Core/Inc)
+include_directories(09_UART/Core/Inc)
+
+add_executable(STM32_TRAIN
+        01_blink_register/src/main.c
+        02_blink_hal/Core/Inc/main.h
+        02_blink_hal/Core/Inc/stm32f1xx_hal_conf.h
+        02_blink_hal/Core/Src/main.c
+        02_blink_hal/Core/Src/stm32f1xx_it.c
+        02_blink_hal/Core/Src/system_stm32f1xx.c
+        03_pwm_led/Core/Inc/main.h
+        03_pwm_led/Core/Inc/stm32f1xx_hal_conf.h
+        03_pwm_led/Core/Inc/stm32f1xx_it.h
+        03_pwm_led/Core/Src/main.c
+        03_pwm_led/Core/Src/stm32f1xx_hal_msp.c
+        03_pwm_led/Core/Src/stm32f1xx_it.c
+        03_pwm_led/Core/Src/syscalls.c
+        03_pwm_led/Core/Src/sysmem.c
+        03_pwm_led/Core/Src/system_stm32f1xx.c
+        04_pwm_motor/Core/Inc/main.h
+        04_pwm_motor/Core/Inc/stm32f1xx_hal_conf.h
+        04_pwm_motor/Core/Inc/stm32f1xx_it.h
+        04_pwm_motor/Core/Src/main.c
+        04_pwm_motor/Core/Src/stm32f1xx_hal_msp.c
+        04_pwm_motor/Core/Src/stm32f1xx_it.c
+        04_pwm_motor/Core/Src/syscalls.c
+        04_pwm_motor/Core/Src/sysmem.c
+        04_pwm_motor/Core/Src/system_stm32f1xx.c
+        05_gpio_out/Core/Inc/main.h
+        05_gpio_out/Core/Inc/stm32f1xx_hal_conf.h
+        05_gpio_out/Core/Inc/stm32f1xx_it.h
+        05_gpio_out/Core/Src/main.c
+        05_gpio_out/Core/Src/stm32f1xx_hal_msp.c
+        05_gpio_out/Core/Src/stm32f1xx_it.c
+        05_gpio_out/Core/Src/syscalls.c
+        05_gpio_out/Core/Src/sysmem.c
+        05_gpio_out/Core/Src/system_stm32f1xx.c
+        06_gpio_in/cmake/runtime/syscalls.c
+        06_gpio_in/cmake/runtime/sysmem.c
+        06_gpio_in/Core/Inc/main.h
+        06_gpio_in/Core/Inc/stm32f1xx_hal_conf.h
+        06_gpio_in/Core/Inc/stm32f1xx_it.h
+        06_gpio_in/Core/Src/main.c
+        06_gpio_in/Core/Src/stm32f1xx_hal_msp.c
+        06_gpio_in/Core/Src/stm32f1xx_it.c
+        06_gpio_in/Core/Src/system_stm32f1xx.c
+        07_gpio_exti/cmake/runtime/syscalls.c
+        07_gpio_exti/cmake/runtime/sysmem.c
+        07_gpio_exti/Core/Inc/main.h
+        07_gpio_exti/Core/Inc/stm32f1xx_hal_conf.h
+        07_gpio_exti/Core/Inc/stm32f1xx_it.h
+        07_gpio_exti/Core/Src/main.c
+        07_gpio_exti/Core/Src/stm32f1xx_hal_msp.c
+        07_gpio_exti/Core/Src/stm32f1xx_it.c
+        07_gpio_exti/Core/Src/system_stm32f1xx.c
+        08.2_OLED/Core/Inc/main.h
+        08.2_OLED/Core/Inc/MPU.h
+        08.2_OLED/Core/Inc/oled.h
+        08.2_OLED/Core/Inc/stm32f1xx_hal_conf.h
+        08.2_OLED/Core/Inc/stm32f1xx_it.h
+        08.2_OLED/Core/Src/main.c
+        08.2_OLED/Core/Src/MPU.c
+        08.2_OLED/Core/Src/oled.c
+        08.2_OLED/Core/Src/stm32f1xx_hal_msp.c
+        08.2_OLED/Core/Src/stm32f1xx_it.c
+        08.2_OLED/Core/Src/syscalls.c
+        08.2_OLED/Core/Src/sysmem.c
+        08.2_OLED/Core/Src/system_stm32f1xx.c
+        08_OLED/Core/Inc/bmp.h
+        08_OLED/Core/Inc/main.h
+        08_OLED/Core/Inc/oled.h
+        08_OLED/Core/Inc/oledfont.h
+        08_OLED/Core/Inc/stm32f1xx_hal_conf.h
+        08_OLED/Core/Inc/stm32f1xx_it.h
+        08_OLED/Core/Src/main.c
+        08_OLED/Core/Src/oled.c
+        08_OLED/Core/Src/stm32f1xx_hal_msp.c
+        08_OLED/Core/Src/stm32f1xx_it.c
+        08_OLED/Core/Src/syscalls.c
+        08_OLED/Core/Src/sysmem.c
+        08_OLED/Core/Src/system_stm32f1xx.c
+        09_UART/Core/Inc/main.h
+        09_UART/Core/Inc/stm32f1xx_hal_conf.h
+        09_UART/Core/Inc/stm32f1xx_it.h
+        09_UART/Core/Src/main.c
+        09_UART/Core/Src/stm32f1xx_hal_msp.c
+        09_UART/Core/Src/stm32f1xx_it.c
+        09_UART/Core/Src/syscalls.c
+        09_UART/Core/Src/sysmem.c
+        09_UART/Core/Src/system_stm32f1xx.c
+        10.2_PID/Core/Src/main.c)

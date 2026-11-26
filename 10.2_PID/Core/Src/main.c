@@ -25,6 +25,7 @@
 #include "uart.h"
 #include "motor.h"
 #include "pid.h"
+#include "stdlib.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -47,17 +48,23 @@ TIM_HandleTypeDef htim3;
 UART_HandleTypeDef huart1;
 
 /* USER CODE BEGIN PV */
-static PID_t g_spd = {0};                   /* 速度环 */
-static PID_t g_pos = {0};                   /* 位置环（定位置才用） */
-static float g_rpm = 0.0f;                  /* 实测转速 RPM */
-static volatile uint8_t g_new_sample = 0;   /* 中断置 1，主循环发完清 0 */
-//static float g_tick
+uint8_t g_light_state = 0; // 作为上报的标志位
+uint8_t g_message_state = 0;
+uint8_t g_power_state = 0;
+uint8_t g_pid_state = 0;
+uint8_t g_running = 0;
+uint32_t g_time_last_1 = 0;
+uint32_t g_time_last_2 = 0;
+uint32_t g_time_last_3 = 0;
+volatile int32_t g_target_pos = 0;
+volatile int32_t g_target_rpm = 0;
+volatile int32_t g_v_out = 0;
+volatile int32_t g_pos = 0;
+volatile int32_t g_rpm = 0;
+uint8_t data[32];
 
-/* 下面自己补：触发计时、目标脉冲、运行标志、位置环输出的目标速度 */
-static uint32_t g_trigger_tick = 0;
-static int32_t g_target_pulse = 0;
-static uint8_t g_running = 0;
-static float g_target_rpm = 0.0f;
+PID_t g_pid_rpm;
+PID_t g_pid_pos;
 
 /* USER CODE END PV */
 
@@ -66,8 +73,6 @@ static void MX_GPIO_Init(void);
 static void MX_TIM1_Init(void);
 static void MX_TIM2_Init(void);
 static void MX_TIM3_Init(void);
-static void MX_USART1_UART_Init(void);
-void ENCODER_ResetPosition(void);
 /* USER CODE BEGIN PFP */
 void BUFFER_Send(void);
 /* USER CODE END PFP */
@@ -116,9 +121,9 @@ int main(void)
   ENCODER_Init();        /* 启动 TIM2 编码器 */
 
   /* 速度环：Kp / Ki / Kd / 输出限幅 / 积分限幅 */
-  PID_Init(&g_spd, 0.5f, 0.03f, 0.0f, 450.0f, 3000.0f);
+  PID_Init(&g_pid_rpm, 0.5f, 0.03f, 0.0f, 450.0f, 3000.0f);
   /* 位置环：只用 P；输出是目标速度 RPM，所以上限填 300 */
-  PID_Init(&g_pos, 2.0f, 0.00f, 0.0f, 300.0f, 0.0f);
+  PID_Init(&g_pid_pos, 2.0f, 0.00f, 0.0f, 300.0f, 0.0f);
 
   HAL_TIM_Base_Start_IT(&htim1);   /* 10ms 控制中断，最后再开 */
   /* USER CODE END 2 */
@@ -130,13 +135,58 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-    if (g_new_sample)
+    //全部放函数的执行，假设状态设为了1
+    uint16_t n = UART_ReadFrame(data, sizeof(data) - 1);
+    if (n > 0)
     {
-      BUFFER_Send();
+      data[n] = '\0';
+      switch (data[0]) //数据帧的第一个字节是命令
+      {
+        case 'V': //速度环
+          PID_Reset(&g_pid_rpm);
+          PID_Reset(&g_pid_pos);
+          g_target_rpm = atoi((char *)&data[1]); //数据帧的第二个字节是目标速度
+          g_pid_state = 1; //状态设为速度环
+          g_running = 1; //运行标志设为1
+          break;
+        case 'P': //位置环
+          PID_Reset(&g_pid_pos);
+          PID_Reset(&g_pid_rpm);
+          g_target_pos = atoi((char *)&data[1]); //数据帧的第二个字节是目标位置
+          g_pid_state = 2; //状态设为位置环
+          g_running = 1; //运行标志设为1
+          break;
+        case 'S': //停止
+          MOTOR_Stop();
+          g_running = 0; //运行标志设为0
+          break;
+        case 'R': //重置位置
+          ENCODER_ResetPosition();
+          MOTOR_Stop();
+          g_running = 0;
+          break; 
+        default:
+          UART_Send("ERR\r\n");
+          break;
+      }
+
+    }
+
+    if (HAL_GetTick() - g_time_last_1 >= 50)
+    {
+      g_time_last_1 = HAL_GetTick();
+      BUFFER_Send("T_pos:%d,T_rpm:%d,P_pos:%d,P_rpm:%d\n", g_target_pos, g_target_rpm, g_pos, g_rpm);
+    }
+    if (HAL_GetTick() - g_time_last_2 >= 200 && g_running == 1)
+    {
+      g_time_last_2 = HAL_GetTick();
+      HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13);
     }
   }
-  /* USER CODE END 3 */
+    
 }
+  /* USER CODE END 3 */
+
 
 /**
   * @brief System Clock Configuration
@@ -408,67 +458,38 @@ static void MX_GPIO_Init(void)
 
 /* USER CODE BEGIN 4 */
 
-/* 串口上报：VOFA FireWater 格式（逗号分隔 + 换行） */
-void BUFFER_Send(void)
-{
-  printf("%d\n", (int)g_rpm);   /* TODO 之后改成两通道：目标速度, 实际速度 */
-  g_new_sample = 0;
-}
-
 /* ==================== 10ms 控制中断 ==================== */
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 {
   if (htim->Instance != TIM1) return;
 
-  /* (1) 测速 + 位置累计（库已封装：读计数、算差值、累加位置、换算 RPM） */
   g_rpm = ENCODER_ReadRpm();
+  g_pos = (float)ENCODER_GetPosition();
 
-  /* (2) 业务逻辑 —— 你写：
-   *
-   *   [触发] 每 5 秒一次：
-   *        HAL_GetTick() 判断时间
-   *        ENCODER_ResetPosition();
-   *        目标脉冲 = 3 * ENC_PPR
-   *        清 g_pos / g_spd 的 integral 和 e_last
-   *
-   *   [串级] u = PID_PositionCalc(&g_pos, &g_spd,
-   *                               目标脉冲, ENCODER_GetPosition(), g_rpm, 300.0f);
-   *          MOTOR_Set((int16_t)u);
-   *
-   *   [到位] |目标脉冲 - 当前位置| < 20  ->  MOTOR_Stop();  清运行标志
-   */
-
-  /* (3) 通知主循环发一帧 */
-  uint32_t now = HAL_GetTick()
-  if (!g_running)
-    {
-      /* 空闲：检查要不要开始 */
-      if (now - g_tragger_tick >= 5000)
-      {
-          ENCODER_ResetPosition();     /* ← 只在这里清一次 */
-          g_target_pulse = 3 * 1320;
-          g_running = 1;
-      }
-    MOTOR_Stop();                    /* 没在运行时电机停 */
-    }
-  else
+  if (g_running == 1)
   {
-    /* 定位中：累计已经在 ReadRpm 里做了，这里只算控制量 */
-    float u = PID_PositionCalc(&g_pos, &g_spd, (float)g_target_pulse, (float)ENCODER_GetPosition(), g_rpm, 300.0f);
-    MOTOR_Set((int16_t)u);
-
-    /* 到位判断 */
-    int32_t remain = g_target_pulse - ENCODER_GetPosition();
-    if (remain < 0) remain = -remain;
-    if (remain < 20)
+    switch (g_pid_state)
     {
-        g_running = 0;
-        MOTOR_Stop();
+      case 1:
+        g_v_out = PID_Calc(&g_pid_rpm, g_target_rpm, g_rpm);
+        if (g_v_out > 300) g_v_out = 300;
+        if (g_v_out < -300) g_v_out = -300;
+        MOTOR_Set(g_v_out);
+        break;
+      case 2: //位置环
+        g_v_out = PID_PositionCalc(&g_pid_pos, &g_pid_rpm, g_target_pos, g_pos);
+        if (g_v_out > 300) g_v_out = 300;
+        if (g_v_out < -300) g_v_out = -300;
+        MOTOR_Set(g_v_out);
+        break;
     }
+    
   }
 
-
-  g_new_sample = 1;
+  else if (g_running == 0) //停止
+  {
+    HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_SET);
+  }
 }
 /* USER CODE END 4 */
 
@@ -486,10 +507,7 @@ void Error_Handler(void)
   }
   /* USER CODE END Error_Handler_Debug */
 }
-void ENCODER_ResetPosition(void)
-{
-  static g_pos = 0
-}
+
 #ifdef USE_FULL_ASSERT
 /**
   * @brief  Reports the name of the source file and the source line number
